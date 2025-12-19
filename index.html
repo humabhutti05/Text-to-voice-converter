@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text to Speech with Recording</title>
+    <style>
+        body {
+            background-color: #111;
+            color: rgb(100, 172, 172);
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 50px;
+        }
+        textarea {
+            width: 80%;
+            height: 100px;
+            background: #222;
+            color: #0ff;
+            border: 1px solid #0ff;
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 16px;
+        }
+        select, button, input {
+            background: #0ff;
+            color: #111;
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+            margin: 10px;
+            border-radius: 5px;
+            transition: 0.3s;
+            font-size: 16px;
+        }
+        button:hover, select:hover, input:hover {
+            background: #00d2ff;
+        }
+        .slider {
+            width: 50%;
+            appearance: none;
+            height: 5px;
+            background: #0ff;
+            border-radius: 5px;
+            outline: none;
+        }
+        .highlight {
+            background-color: yellow;
+            color: #000;
+            font-weight: bold;
+            padding: 2px;
+            border-radius: 3px;
+        }
+        #downloadBtn {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🔊 Text to Speech with Recording</h1>
+    
+    <div id="textDisplay">
+        <textarea id="text" placeholder="Enter text here..."></textarea>
+    </div><br>
+    
+    <label for="voices">Select Voice:</label>
+    <select id="voices"></select><br>
+
+    <label>Speed:</label>
+    <input type="range" id="rate" class="slider" min="0.5" max="2" step="0.1" value="1"><br>
+    
+    <label>Pitch:</label>
+    <input type="range" id="pitch" class="slider" min="0" max="2" step="0.1" value="1"><br>
+    
+    <label>Volume:</label>
+    <input type="range" id="volume" class="slider" min="0" max="1" step="0.1" value="1"><br>
+
+    <button onclick="speak()">▶ Play & Record</button>
+    <button onclick="pause()">⏸ Pause</button>
+    <button onclick="resume()">▶ Resume</button>
+    <button onclick="stop()">⏹ Stop</button>
+
+    <button id="downloadBtn" onclick="downloadAudio()">⬇ Download MP3</button>
+
+    <script>
+        let synth = window.speechSynthesis;
+        let voicesDropdown = document.getElementById("voices");
+        let rateInput = document.getElementById("rate");
+        let pitchInput = document.getElementById("pitch");
+        let volumeInput = document.getElementById("volume");
+        let textDisplay = document.getElementById("textDisplay");
+        let downloadBtn = document.getElementById("downloadBtn");
+        let mediaRecorder;
+        let audioChunks = [];
+        let speech;
+        let originalText;
+        
+        function loadVoices() {
+            let voices = synth.getVoices();
+            voicesDropdown.innerHTML = "";
+            voices.forEach((voice, index) => {
+                let option = document.createElement("option");
+                option.value = index;
+                option.textContent = voice.name + " (" + voice.lang + ")";
+                voicesDropdown.appendChild(option);
+            });
+        }
+
+        function speak() {
+            let text = document.getElementById("text").value.trim();
+            if (text === "") return;
+
+            originalText = text;
+            let words = text.split(" ");
+            textDisplay.innerHTML = words.map(word => `<span>${word}</span>`).join(" ");
+
+            speech = new SpeechSynthesisUtterance(text);
+            let voices = synth.getVoices();
+            speech.voice = voices[voicesDropdown.value] || voices[0];
+
+            speech.rate = rateInput.value;
+            speech.pitch = pitchInput.value;
+            speech.volume = volumeInput.value;
+
+            let wordIndex = 0;
+            speech.onboundary = function(event) {
+                let spans = textDisplay.getElementsByTagName("span");
+                if (wordIndex < spans.length) {
+                    Array.from(spans).forEach(span => span.classList.remove("highlight"));
+                    spans[wordIndex].classList.add("highlight");
+                    wordIndex++;
+                }
+            };
+
+            speech.onend = function() {
+                textDisplay.innerHTML = `<textarea id="text">${originalText}</textarea>`;
+                stopRecording();
+            };
+
+            startRecording();
+            synth.speak(speech);
+        }
+
+        function pause() {
+            if (synth.speaking && !synth.paused) {
+                synth.pause();
+            }
+        }
+
+        function resume() {
+            if (synth.paused) {
+                synth.resume();
+            }
+        }
+
+        function stop() {
+            synth.cancel();
+            textDisplay.innerHTML = `<textarea id="text">${originalText}</textarea>`;
+            stopRecording();
+        }
+
+        function startRecording() {
+            audioChunks = [];
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder.start();
+                
+                mediaRecorder.ondataavailable = event => {
+                    audioChunks.push(event.data);
+                };
+                
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/mp3' });
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    downloadBtn.style.display = "inline-block";
+                    downloadBtn.dataset.audioUrl = audioUrl;
+                };
+            });
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+        }
+
+        function downloadAudio() {
+            const audioUrl = downloadBtn.dataset.audioUrl;
+            const a = document.createElement("a");
+            a.href = audioUrl;
+            a.download = "speech.mp3";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+    </script>
+
+</body>
+</html>
